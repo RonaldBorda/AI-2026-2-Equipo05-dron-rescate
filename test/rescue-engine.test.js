@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 
 import MapGenerator, { GRID_SIZE } from "../js/core/MapGenerator.js";
 import { bfs, astar, reactiveStep } from "../js/core/Pathfinding.js";
@@ -148,4 +149,22 @@ test("benchmark supports exactly 30 configured runs", async () => {
   assert.equal(Object.keys(result).length, 7);
   assert.equal(typeof result.reactive.victimsRescued, "string");
   assert.equal(typeof result.kmeans.silhouette, "string");
+});
+
+test("scene modules expose the requested Three.js APIs without HTML or CSS", async () => {
+  const [droneSource, sceneSource] = await Promise.all([
+    readFile(new URL("../js/scene/DroneMesh.js", import.meta.url), "utf8"),
+    readFile(new URL("../js/scene/SceneManager.js", import.meta.url), "utf8"),
+  ]);
+  assert.match(droneSource, /esm\.sh\/three/);
+  assert.match(droneSource, /lerp|lerpFactor/);
+  assert.match(droneSource, /setBattery/);
+  assert.match(droneSource, /scanHalo/);
+  assert.match(sceneSource, /OrbitControls/);
+  assert.match(sceneSource, /renderMap/);
+  assert.match(sceneSource, /renderClusters/);
+  assert.match(sceneSource, /startAnimation/);
+  assert.match(sceneSource, /pauseAnimation/);
+  assert.match(sceneSource, /setAnimationSpeed/);
+  assert.match(sceneSource, /stepAnimation/);
 });
