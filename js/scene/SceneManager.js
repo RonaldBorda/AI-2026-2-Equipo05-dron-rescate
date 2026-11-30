@@ -27,8 +27,12 @@ export class SceneManager {
     this.drone = null;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(options.background ?? 0xf8fafc);
-    this.scene.fog = new THREE.FogExp2(options.background ?? 0xf8fafc, 0.006);
+    this.scene.background = new THREE.Color(options.background ?? 0xeaf5fb);
+    this.scene.fog = new THREE.FogExp2(options.background ?? 0xeaf5fb, 0.004);
+    this.cloudGroup = new THREE.Group();
+    this.cloudGroup.name = "subtle-clouds";
+    this.scene.add(this.cloudGroup);
+    this.addSkyClouds();
 
     this.camera = new THREE.PerspectiveCamera(
       45,
@@ -85,6 +89,40 @@ export class SceneManager {
     this.scene.add(directional);
   }
 
+  /** Añade nubes blancas tenues y no interactivas sobre el horizonte. */
+  addSkyClouds() {
+    const cloudMaterial = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+    });
+    const cloudPositions = [
+      [-14, 13, -10, 1.1],
+      [2, 16, -16, 0.82],
+      [14, 12, -8, 1.25],
+      [-18, 17, 8, 0.68],
+      [18, 18, 10, 0.9],
+    ];
+    for (let cloudIndex = 0; cloudIndex < cloudPositions.length; cloudIndex += 1) {
+      const [x, y, z, scale] = cloudPositions[cloudIndex];
+      const cloud = new THREE.Group();
+      for (let puffIndex = 0; puffIndex < 4; puffIndex += 1) {
+        const puff = new THREE.Mesh(
+          new THREE.SphereGeometry(1.35 + puffIndex * 0.08, 12, 8),
+          cloudMaterial,
+        );
+        puff.scale.set(1.45, 0.42, 0.72);
+        puff.position.set(puffIndex * 1.35 - 2, (puffIndex % 2) * 0.16, 0);
+        cloud.add(puff);
+      }
+      cloud.position.set(x, y, z);
+      cloud.scale.setScalar(scale);
+      cloud.userData.speed = 0.018 + cloudIndex * 0.004;
+      this.cloudGroup.add(cloud);
+    }
+  }
+
   addGround() {
     const size = this.mapSize * this.cellSize;
     const floor = new THREE.Mesh(
@@ -105,6 +143,33 @@ export class SceneManager {
     grid.material.transparent = true;
     grid.material.opacity = 0.48;
     this.scene.add(grid);
+  }
+
+  /** Genera una piedra rectangular irregular con aristas angulares. */
+  createAngularRockGeometry(width, height, depth, seed) {
+    const geometry = new THREE.BoxGeometry(width, height, depth, 2, 1, 2);
+    const positions = geometry.attributes.position;
+    let state = (seed + 17) * 1103515245 >>> 0;
+    for (let index = 0; index < positions.count; index += 1) {
+      state = (state * 1664525 + 1013904223) >>> 0;
+      const xOffset = ((state % 100) / 100 - 0.5) * 0.12;
+      state = (state * 1103515245 + 12345) >>> 0;
+      const yOffset = ((state % 100) / 100 - 0.5) * 0.08;
+      state = (state * 1664525 + 1013904223) >>> 0;
+      const zOffset = ((state % 100) / 100 - 0.5) * 0.12;
+      positions.setXYZ(
+        index,
+        positions.getX(index) + xOffset,
+        positions.getY(index) + yOffset,
+        positions.getZ(index) + zOffset,
+      );
+    }
+    positions.needsUpdate = true;
+    geometry.computeVertexNormals();
+    const irregular = geometry.toNonIndexed();
+    irregular.computeVertexNormals();
+    geometry.dispose();
+    return irregular;
   }
 
   gridToWorld(x, z) {
@@ -138,29 +203,25 @@ export class SceneManager {
     if (obstacles.length && !this.obstacleMaterial) {
       this.obstacleTexture = this.createObstacleTexture();
       this.obstacleMaterial = new THREE.MeshStandardMaterial({
-        color: 0x7b6f64,
+        color: 0x777977,
         map: this.obstacleTexture,
         bumpMap: this.obstacleTexture,
-        bumpScale: 0.14,
-        roughness: 0.88,
+        bumpScale: 0.16,
+        roughness: 0.92,
         metalness: 0.04,
+        flatShading: true,
       });
     }
     for (const obstacle of obstacles) {
       const position = this.gridToWorld(obstacle.x, obstacle.z);
+      const width = 0.76 + ((obstacle.x * 5 + obstacle.z) % 4) * 0.08;
+      const height = 0.64 + ((obstacle.z * 3 + obstacle.x) % 4) * 0.11;
+      const depth = 0.68 + ((obstacle.x * 7 + obstacle.z) % 3) * 0.08;
       const rock = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(
-          0.58 + ((obstacle.x + obstacle.z) % 3) * 0.07,
-          1,
-        ),
+        this.createAngularRockGeometry(width, height, depth, obstacle.x + obstacle.z),
         this.obstacleMaterial,
       );
-      rock.scale.set(
-        1.0 + ((obstacle.x * 7 + obstacle.z) % 5) * 0.05,
-        0.72 + ((obstacle.z * 5 + obstacle.x) % 4) * 0.12,
-        0.88 + ((obstacle.x * 3 + obstacle.z) % 4) * 0.05,
-      );
-      rock.position.set(position.x, 0.5 * rock.scale.y, position.z);
+      rock.position.set(position.x, height * 0.5, position.z);
       rock.rotation.set(
         obstacle.x * 0.11,
         obstacle.x * 0.13 + obstacle.z * 0.09,
@@ -202,7 +263,7 @@ export class SceneManager {
     canvas.height = 128;
     const context = canvas.getContext("2d");
     if (!context) return null;
-    context.fillStyle = "#786b61";
+    context.fillStyle = "#777978";
     context.fillRect(0, 0, canvas.width, canvas.height);
     let state = 0x2f6b7a;
     for (let index = 0; index < 900; index += 1) {
@@ -461,6 +522,10 @@ export class SceneManager {
       const delta = Math.min(this.clock.getDelta(), 0.05);
       this.controls.update();
       if (this.drone) this.drone.update(delta);
+      for (const cloud of this.cloudGroup.children) {
+        cloud.position.x += delta * cloud.userData.speed;
+        if (cloud.position.x > 24) cloud.position.x = -24;
+      }
 
       for (const beacon of this.mapGroup.children) {
         if (beacon.name === "victim-beacon" && beacon.userData.pulsing) {

@@ -192,10 +192,12 @@ test("interface uses a light palette, earth terrain and rocky obstacles", async 
   assert.match(styles, /color-scheme:\s*light/);
   assert.match(styles, /--bg:\s*#ffffff/);
   assert.match(styles, /--text:\s*#172033/);
-  assert.match(sceneSource, /0xf8fafc/);
+  assert.match(sceneSource, /0xeaf5fb/);
   assert.match(sceneSource, /0xb98b5d/);
-  assert.match(sceneSource, /DodecahedronGeometry/);
-  assert.doesNotMatch(sceneSource, /BoxGeometry\(0\.82/);
+  assert.match(sceneSource, /createAngularRockGeometry/);
+  assert.match(sceneSource, /new THREE\.BoxGeometry/);
+  assert.match(sceneSource, /subtle-clouds/);
+  assert.match(sceneSource, /addSkyClouds/);
 });
 
 test("MLP trains with float32 labels and produces a valid movement action", async () => {
