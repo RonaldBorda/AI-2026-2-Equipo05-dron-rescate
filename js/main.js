@@ -22,6 +22,7 @@ const state = {
   knn: null,
   tree: null,
   mlp: null,
+  mlpStatus: "idle",
   kmeans: null,
   dataset: [],
   training: [],
@@ -109,7 +110,21 @@ function runOneStep() {
   } else if (state.algorithm === "tree" && state.tree) {
     action = state.tree.predict(state.drone.perceive(state.map, target));
   } else if (state.algorithm === "mlp" && state.mlp) {
-    action = state.mlp.predict(state.drone.perceive(state.map, target));
+    try {
+      action = state.mlp.predict(state.drone.perceive(state.map, target));
+    } catch (error) {
+      console.error(error);
+      state.inferTime = typeof performance !== "undefined"
+        ? performance.now() - started
+        : 0;
+      scene.pauseAnimation();
+      dashboard.setModelStatus("error", "MLP no disponible · entrenamiento fallido");
+      return false;
+    }
+  } else if (state.algorithm === "mlp") {
+    scene.pauseAnimation();
+    dashboard.setModelStatus("error", "MLP no disponible · selecciona otro modo");
+    return false;
   }
 
   state.inferTime = typeof performance !== "undefined"
@@ -135,6 +150,14 @@ function readHud(nodesOverride = null) {
 function setAlgorithm(name) {
   state.algorithm = name;
   scene.setAlgorithm(name, runOneStep);
+  if (name === "mlp" && !state.mlp) {
+    scene.pauseAnimation();
+    dashboard.setModelStatus(
+      "error",
+      state.mlpStatus === "training" ? "Entrenando MLP..." :
+        "MLP no disponible · selecciona otro modo",
+    );
+  }
   const label = document.getElementById("steps-label");
   if (label) label.textContent =
     name === "reactive" || name === "knn" || name === "tree" || name === "mlp"
@@ -179,13 +202,18 @@ async function initializeModels() {
   state.kmeans = new KMeans(3);
 
   if (window.tf) {
+    state.mlpStatus = "training";
     try {
       state.mlp = new MLPModel();
       await state.mlp.train(X, y, 10);
+      state.mlpStatus = "ready";
     } catch (error) {
       console.error(error);
       state.mlp = null;
+      state.mlpStatus = "error";
     }
+  } else {
+    state.mlpStatus = "error";
   }
 }
 

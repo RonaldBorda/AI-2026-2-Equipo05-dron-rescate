@@ -8,6 +8,8 @@ export class MLPModel {
     this.hiddenUnits = options.hiddenUnits ?? 32;
     this.learningRate = options.learningRate ?? 0.01;
     this.model = null;
+    this.ready = false;
+    this.lastError = null;
   }
 
   getTf() {
@@ -44,23 +46,40 @@ export class MLPModel {
   async train(X, y, epochs = 30) {
     if (X.length !== y.length) throw new RangeError("X y y deben tener la misma longitud");
     if (!X.length) throw new RangeError("No hay muestras para entrenar");
+    if (y.some((label) => !Number.isInteger(label) || label < 0 || label > 3)) {
+      throw new RangeError("Las etiquetas MLP deben ser enteros entre 0 y 3");
+    }
+    this.ready = false;
+    this.lastError = null;
     this.inputSize = X[0].length;
-    this.build();
-    const tf = this.getTf();
-    this.minimums = X[0].map((_, column) => Math.min(...X.map((row) => row[column])));
-    this.maximums = X[0].map((_, column) => Math.max(...X.map((row) => row[column])));
-    const normalized = X.map((row) => this.normalize(row));
-    const xs = tf.tensor2d(normalized);
-    const ys = tf.tensor1d(y, "int32");
-    const history = await this.model.fit(xs, ys, {
-      epochs,
-      batchSize: 32,
-      shuffle: true,
-      verbose: 0,
-    });
-    xs.dispose();
-    ys.dispose();
-    return history;
+    let xs = null;
+    let ys = null;
+    try {
+      this.build();
+      const tf = this.getTf();
+      this.minimums = X[0].map((_, column) => Math.min(...X.map((row) => row[column])));
+      this.maximums = X[0].map((_, column) => Math.max(...X.map((row) => row[column])));
+      const normalized = X.map((row) => this.normalize(row));
+      xs = tf.tensor2d(normalized);
+      // TensorFlow.js usa etiquetas numéricas float32 para sparseCategoricalCrossentropy
+      // sin convertir enteros int32 que activan el error "floor must be float32".
+      ys = tf.tensor1d(y, "float32");
+      const history = await this.model.fit(xs, ys, {
+        epochs,
+        batchSize: 32,
+        shuffle: true,
+        verbose: 0,
+      });
+      this.ready = true;
+      return history;
+    } catch (error) {
+      this.ready = false;
+      this.lastError = error instanceof Error ? error : new Error(String(error));
+      throw this.lastError;
+    } finally {
+      if (xs) xs.dispose();
+      if (ys) ys.dispose();
+    }
   }
 
   normalize(state) {
@@ -72,14 +91,21 @@ export class MLPModel {
 
   /** Ejecuta una única inferencia optimizada y devuelve una clase 0-3. */
   predict(stateVector) {
-    if (!this.model) throw new Error("MLP aún no ha sido entrenado");
+    if (!this.ready || !this.model) {
+      throw new Error("MLP no disponible: el modelo no terminó el entrenamiento");
+    }
     const tf = this.getTf();
-    const input = tf.tensor2d([this.normalize(stateVector)]);
-    const probabilities = this.model.predict(input);
-    const values = probabilities.dataSync();
-    input.dispose();
-    probabilities.dispose();
-    return values.indexOf(Math.max(...values));
+    let input = null;
+    let probabilities = null;
+    try {
+      input = tf.tensor2d([this.normalize(stateVector)]);
+      probabilities = this.model.predict(input);
+      const values = probabilities.dataSync();
+      return values.indexOf(Math.max(...values));
+    } finally {
+      if (input) input.dispose();
+      if (probabilities) probabilities.dispose();
+    }
   }
 
   predictBatch(states) {

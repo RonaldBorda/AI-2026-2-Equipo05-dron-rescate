@@ -15,6 +15,7 @@ import KNN from "../js/ml/KNN.js";
 import DecisionTree from "../js/ml/DecisionTree.js";
 import KMeans from "../js/ml/KMeans.js";
 import Benchmark, { runNavigation } from "../js/ml/Benchmark.js";
+import MLPModel from "../js/ml/MLPModel.js";
 
 test("generates reproducible 20x20 maps with reachable victims", () => {
   const first = MapGenerator.generate(2026);
@@ -181,6 +182,64 @@ test("drone auto-orients to grid movement and scene disposes replaced GPU resour
   assert.match(sceneSource, /createObstacleTexture/);
   assert.match(sceneSource, /disposeObjectResources/);
   assert.match(sceneSource, /preservedMaterials/);
+});
+
+test("MLP trains with float32 labels and produces a valid movement action", async () => {
+  let labelDtype = null;
+  const tensor = () => ({
+    dispose() {},
+  });
+  const tfMock = {
+    sequential() {
+      return {
+        add() {},
+        compile() {},
+        async fit(_xs, ys) {
+          labelDtype = ys.dtype;
+          return { history: { acc: [1] } };
+        },
+        predict() {
+          return {
+            dataSync: () => new Float32Array([0.1, 0.1, 0.1, 0.7]),
+            dispose() {},
+          };
+        },
+      };
+    },
+    layers: {
+      dense: () => ({}),
+    },
+    train: {
+      adam: () => ({}),
+    },
+    tensor2d: (values) => ({ dtype: "float32", values, dispose() {} }),
+    tensor1d: (values, dtype) => {
+      labelDtype = dtype;
+      return { dtype, values, dispose() {} };
+    },
+  };
+  const previousWindow = globalThis.window;
+  globalThis.window = { tf: tfMock };
+  try {
+    const mlp = new MLPModel();
+    await mlp.train([[0, 0, 0, 0, 0, 0, 100]], [3], 1);
+    assert.equal(labelDtype, "float32");
+    assert.equal(mlp.ready, true);
+    assert.equal(mlp.predict([0, 0, 0, 0, 0, 0, 100]), 3);
+
+    const drone = new DroneAgent({ x: 1, z: 1, battery: 100 });
+    const grid = [
+      [0, 0, 0],
+      [0, 0, 0],
+      [0, 0, 0],
+    ];
+    drone.act(3, grid);
+    assert.equal(drone.x, 2);
+    assert.equal(drone.z, 1);
+  } finally {
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  }
 });
 
 test("web shell exposes command, results, 3D imports and required controls", async () => {
