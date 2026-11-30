@@ -1,6 +1,6 @@
 # La Nueva Frontera del Rescate — Simulador Autónomo 3D (Equipo 05)
 
-**Prototipo desplegado:** [https://dronrescate.netlify.app/](https://dronrescate.netlify.app/)
+**Prototipo desplegado:** https://ai-2026-2-equipo05-dron-rescate.netlify.app/
 
 ## Problema y quién lo sufre
 
