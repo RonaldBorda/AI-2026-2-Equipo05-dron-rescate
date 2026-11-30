@@ -14,6 +14,7 @@ export class DroneMesh {
     this.lerpFactor = options.lerpFactor ?? 0.12;
     this.targetPosition = new THREE.Vector3();
     this.targetRotation = 0;
+    this.previousGridPosition = null;
     this.rotors = [];
 
     this.buildMesh();
@@ -110,6 +111,14 @@ export class DroneMesh {
 
   /** Fija el destino suave de desplazamiento del dron. */
   setGridPosition(x, z) {
+    if (this.previousGridPosition) {
+      const dx = x - this.previousGridPosition.x;
+      const dz = z - this.previousGridPosition.z;
+      if (dx !== 0 || dz !== 0) {
+        this.setTargetRotation(Math.atan2(dx, dz));
+      }
+    }
+    this.previousGridPosition = { x, z };
     this.targetPosition.copy(this.gridToWorld(x, z));
     if (!this.group.position.lengthSq()) {
       this.group.position.copy(this.targetPosition);

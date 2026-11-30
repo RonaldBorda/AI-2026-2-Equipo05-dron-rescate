@@ -168,3 +168,17 @@ test("scene modules expose the requested Three.js APIs without HTML or CSS", asy
   assert.match(sceneSource, /setAnimationSpeed/);
   assert.match(sceneSource, /stepAnimation/);
 });
+
+test("drone auto-orients to grid movement and scene disposes replaced GPU resources", async () => {
+  const [droneSource, sceneSource] = await Promise.all([
+    readFile(new URL("../js/scene/DroneMesh.js", import.meta.url), "utf8"),
+    readFile(new URL("../js/scene/SceneManager.js", import.meta.url), "utf8"),
+  ]);
+  assert.match(droneSource, /previousGridPosition/);
+  assert.match(droneSource, /setTargetRotation\s*\(/);
+  assert.match(droneSource, /Math\.atan2\s*\(\s*dx\s*,\s*dz\s*\)/);
+  assert.match(sceneSource, /CanvasTexture/);
+  assert.match(sceneSource, /createObstacleTexture/);
+  assert.match(sceneSource, /disposeObjectResources/);
+  assert.match(sceneSource, /preservedMaterials/);
+});

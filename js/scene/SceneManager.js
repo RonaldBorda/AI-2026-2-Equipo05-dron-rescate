@@ -120,23 +120,37 @@ export class SceneManager {
   renderMap(map) {
     if (!map) throw new RangeError("Se requiere un mapa generado");
     while (this.mapGroup.children.length) {
-      this.mapGroup.remove(this.mapGroup.children[0]);
+      const child = this.mapGroup.children[0];
+      this.mapGroup.remove(child);
+      this.disposeObjectResources(child, new Set([this.obstacleMaterial].filter(Boolean)));
     }
 
     const size = map.size ?? map.width ?? this.mapSize;
     const obstacles = map.obstacles?.length
       ? map.obstacles
       : this.extractObstacles(map);
-    const obstacleMaterial = new THREE.MeshStandardMaterial({
-      color: 0x64748b,
-      roughness: 0.72,
-      metalness: 0.18,
-    });
+    if (!obstacles.length && this.obstacleMaterial) {
+      this.obstacleMaterial.dispose();
+      if (this.obstacleTexture) this.obstacleTexture.dispose();
+      this.obstacleMaterial = null;
+      this.obstacleTexture = null;
+    }
+    if (obstacles.length && !this.obstacleMaterial) {
+      this.obstacleTexture = this.createObstacleTexture();
+      this.obstacleMaterial = new THREE.MeshStandardMaterial({
+        color: 0x64748b,
+        map: this.obstacleTexture,
+        bumpMap: this.obstacleTexture,
+        bumpScale: 0.08,
+        roughness: 0.72,
+        metalness: 0.18,
+      });
+    }
     for (const obstacle of obstacles) {
       const position = this.gridToWorld(obstacle.x, obstacle.z);
       const block = new THREE.Mesh(
         new THREE.BoxGeometry(0.82, 0.62 + (obstacle.x + obstacle.z) % 3 * 0.12, 0.82),
-        obstacleMaterial,
+        this.obstacleMaterial,
       );
       block.position.set(position.x, block.geometry.parameters.height / 2, position.z);
       block.rotation.y = (obstacle.x * 0.13 + obstacle.z * 0.09);
@@ -166,6 +180,70 @@ export class SceneManager {
     }
 
     if (size !== this.mapSize) this.mapSize = size;
+  }
+
+  /** Crea una textura procedural ligera sin requerir archivos externos ni HTML/CSS. */
+  createObstacleTexture() {
+    if (typeof document === "undefined") return null;
+    const canvas = document.createElement("canvas");
+    canvas.width = 128;
+    canvas.height = 128;
+    const context = canvas.getContext("2d");
+    if (!context) return null;
+    context.fillStyle = "#64748b";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    let state = 0x2f6b7a;
+    for (let index = 0; index < 900; index += 1) {
+      state = (state * 1664525 + 1013904223) >>> 0;
+      const x = state % canvas.width;
+      state = (state * 1103515245 + 12345) >>> 0;
+      const y = state % canvas.height;
+      const shade = 70 + (state % 70);
+      context.fillStyle = `rgb(${shade}, ${shade + 8}, ${shade + 14})`;
+      context.fillRect(x, y, 2 + (index % 3), 2 + (index % 2));
+    }
+    context.strokeStyle = "rgba(15,23,42,0.32)";
+    context.lineWidth = 2;
+    for (let line = 0; line < 128; line += 32) {
+      context.beginPath();
+      context.moveTo(line, 0);
+      context.lineTo(128 - line, 128);
+      context.stroke();
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(1, 1);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.needsUpdate = true;
+    return texture;
+  }
+
+  /**
+   * Libera geometrías y materiales privados al retirar objetos 3D.
+   * Los materiales compartidos se conservan mientras siguen en uso.
+   */
+  disposeObjectResources(object, preservedMaterials = new Set()) {
+    const disposedTextures = new Set();
+    const visit = (node) => {
+      if (node.geometry) node.geometry.dispose();
+      const materials = node.material
+        ? (Array.isArray(node.material) ? node.material : [node.material])
+        : [];
+      for (const material of materials) {
+        if (!preservedMaterials.has(material)) {
+          for (const value of Object.values(material)) {
+            if (value?.isTexture && !disposedTextures.has(value)) {
+              value.dispose();
+              disposedTextures.add(value);
+            }
+          }
+          material.dispose();
+        }
+      }
+      for (const child of [...(node.children ?? [])]) visit(child);
+    };
+    visit(object);
   }
 
   extractObstacles(map) {
@@ -240,7 +318,9 @@ export class SceneManager {
    */
   renderClusters(clusters = [], centroids = []) {
     while (this.clusterGroup.children.length) {
-      this.clusterGroup.remove(this.clusterGroup.children[0]);
+      const child = this.clusterGroup.children[0];
+      this.clusterGroup.remove(child);
+      this.disposeObjectResources(child);
     }
 
     clusters.forEach((cluster, index) => {
@@ -401,6 +481,7 @@ export class SceneManager {
     if (this.animationFrame) cancelAnimationFrame(this.animationFrame);
     if (this.resizeObserver) this.resizeObserver.disconnect();
     this.controls.dispose();
+    this.disposeObjectResources(this.scene);
     this.renderer.dispose();
   }
 }
