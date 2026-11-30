@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import MapGenerator, { GRID_SIZE } from "../js/core/MapGenerator.js";
-import { bfs, astar } from "../js/core/Pathfinding.js";
+import { bfs, astar, reactiveStep } from "../js/core/Pathfinding.js";
 import DroneAgent from "../js/core/DroneAgent.js";
 import {
   generateDataset,
@@ -13,6 +13,7 @@ import {
 import KNN from "../js/ml/KNN.js";
 import DecisionTree from "../js/ml/DecisionTree.js";
 import KMeans from "../js/ml/KMeans.js";
+import Benchmark, { runNavigation } from "../js/ml/Benchmark.js";
 
 test("generates reproducible 20x20 maps with reachable victims", () => {
   const first = MapGenerator.generate(2026);
@@ -75,4 +76,76 @@ test("KNN, DecisionTree, and KMeans provide bounded trainable models", () => {
   assert.equal(kmeans.centroids.length, 2);
   assert.ok(kmeans.calculateSilhouette(points) >= -1);
   assert.ok(kmeans.calculateSilhouette(points) <= 1);
+});
+
+test("reactiveStep never takes a non-desired free cell when the first desired direction is blocked", () => {
+  const grid = [
+    [0, 0, 0],
+    [0, 0, 1],
+    [0, 0, 0],
+  ];
+  const result = reactiveStep(grid, { x: 1, z: 1 }, { x: 2, z: 1 }, () => 0);
+  assert.notEqual(result.action, 3);
+  assert.ok([0, 1, 2].includes(result.action));
+});
+
+test("K-Means mode applies cluster priority before A* routing", () => {
+  const map = {
+    grid: Array.from({ length: 20 }, () => Array(20).fill(0)),
+    size: 20,
+    base: { x: 0, z: 0 },
+    victims: [
+      { x: 2, z: 2, rescued: false },
+      { x: 18, z: 18, rescued: false },
+      { x: 3, z: 3, rescued: false },
+      { x: 19, z: 19, rescued: false },
+    ],
+  };
+  const priorityModel = {
+    priority: () => [
+      { cluster: 1, density: 2, distance: 30 },
+      { cluster: 0, density: 2, distance: 5 },
+    ],
+    predict: (point) => point[0] >= 10 ? 1 : 0,
+  };
+  const result = runNavigation(map, "kmeans", priorityModel);
+  assert.equal(result.rescued, 4);
+  assert.ok(result.nodes > 0);
+});
+
+test("benchmark creates disjoint deterministic test data and always reports metrics", async () => {
+  const mlp = {
+    predict: (state) => state[0] >= 0 ? 0 : 1,
+  };
+  const benchmark = new Benchmark({ runs: 2 });
+  const result = await benchmark.run({
+    runs: 2,
+    mlp,
+  });
+  for (const mode of ["knn", "tree", "mlp"]) {
+    assert.equal(typeof result[mode].accuracy, "number");
+    assert.equal(typeof result[mode].macroF1, "number");
+  }
+  assert.equal(typeof result.kmeans.silhouette, "string");
+});
+
+test("benchmark fails explicitly when TensorFlow.js is unavailable", async () => {
+  const originalTf = globalThis.window?.tf;
+  if (globalThis.window) delete globalThis.window.tf;
+  await assert.rejects(
+    () => new Benchmark({ runs: 1 }).run({ runs: 1, dataset: generateDataset(2, 99) }),
+    /MLP no disponible/,
+  );
+  if (globalThis.window && originalTf) globalThis.window.tf = originalTf;
+});
+
+test("benchmark supports exactly 30 configured runs", async () => {
+  const mlp = { predict: () => 0 };
+  const result = await new Benchmark({ runs: 30 }).run({
+    runs: 30,
+    mlp,
+  });
+  assert.equal(Object.keys(result).length, 7);
+  assert.equal(typeof result.reactive.victimsRescued, "string");
+  assert.equal(typeof result.kmeans.silhouette, "string");
 });

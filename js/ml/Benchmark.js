@@ -1,7 +1,12 @@
 import { MapGenerator } from "../core/MapGenerator.js";
 import { astar, bfs, reactiveStep } from "../core/Pathfinding.js";
 import { DroneAgent } from "../core/DroneAgent.js";
-import { generateDataset, calculateAccuracy, calculateMacroF1 } from "./DatasetBuilder.js";
+import {
+  generateDataset,
+  trainTestSplit,
+  calculateAccuracy,
+  calculateMacroF1,
+} from "./DatasetBuilder.js";
 import KNN from "./KNN.js";
 import DecisionTree from "./DecisionTree.js";
 import MLPModel from "./MLPModel.js";
@@ -26,16 +31,32 @@ function distance(a, b) {
   return Math.abs(a.x - b.x) + Math.abs(a.z - b.z);
 }
 
-function runNavigation(map, mode, model = null) {
+export function runNavigation(map, mode, model = null) {
   const drone = new DroneAgent({ x: map.base.x, z: map.base.z });
   const victims = map.victims.map((victim) => ({ ...victim }));
   let nodes = 0;
   const started = typeof performance !== "undefined" ? performance.now() : 0;
 
   for (let turn = 0; turn < 1000 && drone.battery > 0 && victims.some((item) => !item.rescued); turn += 1) {
-    const target = victims
-      .filter((victim) => !victim.rescued)
-      .sort((a, b) => distance(drone, a) - distance(drone, b))[0];
+    let remaining = victims.filter((victim) => !victim.rescued);
+    if (mode === "kmeans" && model?.priority) {
+      const rankedClusters = model.priority(drone);
+      remaining = [];
+      for (const rankedCluster of rankedClusters) {
+        const clusterVictims = [];
+        for (const victim of victims) {
+          if (!victim.rescued &&
+              model.predict([victim.x, victim.z]) === rankedCluster.cluster) {
+            clusterVictims.push(victim);
+          }
+        }
+        clusterVictims.sort((a, b) => distance(drone, a) - distance(drone, b));
+        remaining.push(...clusterVictims);
+      }
+    } else {
+      remaining.sort((a, b) => distance(drone, a) - distance(drone, b));
+    }
+    const target = remaining[0];
     if (!target) break;
     if (drone.x === target.x && drone.z === target.z) {
       target.rescued = true;
@@ -89,7 +110,23 @@ export class Benchmark {
     const dataset = Array.isArray(providedDataset) && providedDataset.length > 0
       ? providedDataset
       : generateDataset(30);
-    const training = options.training ?? dataset;
+    let training;
+    let testSet;
+    if (options.testSet) {
+      testSet = options.testSet;
+      const testKeys = new Set(testSet.map((sample) =>
+        `${(sample.state ?? sample.stateVector).join(",")}|${sample.action ?? sample.label}`));
+      training = (options.training ?? dataset).filter((sample) => {
+        const state = sample.state ?? sample.stateVector;
+        const key = `${state.join(",")}|${sample.action ?? sample.label}`;
+        return !testKeys.has(key);
+      });
+    } else {
+      [training, testSet] = trainTestSplit(options.training ?? dataset, 0.2, 42);
+    }
+    if (!training.length || !testSet.length) {
+      throw new RangeError("Se requieren datos de entrenamiento y prueba no vacíos");
+    }
     const X = training.map((sample) => sample.state ?? sample.stateVector);
     const y = training.map((sample) => sample.action ?? sample.label);
 
@@ -103,16 +140,16 @@ export class Benchmark {
     if (!mlp && typeof window !== "undefined" && window.tf) {
       mlp = new MLPModel();
       await mlp.train(X, y, options.epochs ?? 10);
+    } else if (!mlp) {
+      throw new Error("MLP no disponible: configure window.tf o inyecte options.mlp");
     }
 
-    if (options.testSet) {
-      const testX = options.testSet.map((sample) => sample.state ?? sample.stateVector);
-      const testY = options.testSet.map((sample) => sample.action ?? sample.label);
-      mlpMetrics = mlp
-        ? { accuracy: calculateAccuracy(testY, testX.map((state) => mlp.predict(state))),
-            f1: calculateMacroF1(testY, testX.map((state) => mlp.predict(state))) }
-        : null;
-    }
+    const testX = testSet.map((sample) => sample.state ?? sample.stateVector);
+    const testY = testSet.map((sample) => sample.action ?? sample.label);
+    mlpMetrics = {
+      accuracy: calculateAccuracy(testY, testX.map((state) => mlp.predict(state))),
+      f1: calculateMacroF1(testY, testX.map((state) => mlp.predict(state))),
+    };
 
     const modes = ["reactive", "bfs", "astar", "knn", "tree", "mlp", "kmeans"];
     const results = {};
@@ -132,6 +169,7 @@ export class Benchmark {
           const kMeans = new KMeans(Math.min(4, Math.max(2, map.victims.length)));
           kMeans.fit(map.victims, run + 1);
           silhouettes.push(kMeans.calculateSilhouette(map.victims));
+          model = kMeans;
         }
         const result = runNavigation(map, mode === "kmeans" ? "kmeans" : mode, model);
         rescued.push(result.rescued);
@@ -150,18 +188,12 @@ export class Benchmark {
       }
     }
 
-    if (options.testSet) {
-      const testX = options.testSet.map((sample) => sample.state ?? sample.stateVector);
-      const testY = options.testSet.map((sample) => sample.action ?? sample.label);
-      results.knn.accuracy = calculateAccuracy(testY, testX.map((state) => knn.predict(state)));
-      results.knn.macroF1 = calculateMacroF1(testY, testX.map((state) => knn.predict(state)));
-      results.tree.accuracy = calculateAccuracy(testY, testX.map((state) => tree.predict(state)));
-      results.tree.macroF1 = calculateMacroF1(testY, testX.map((state) => tree.predict(state)));
-      if (mlpMetrics) {
-        results.mlp.accuracy = mlpMetrics.accuracy;
-        results.mlp.macroF1 = mlpMetrics.f1;
-      }
-    }
+    results.knn.accuracy = calculateAccuracy(testY, testX.map((state) => knn.predict(state)));
+    results.knn.macroF1 = calculateMacroF1(testY, testX.map((state) => knn.predict(state)));
+    results.tree.accuracy = calculateAccuracy(testY, testX.map((state) => tree.predict(state)));
+    results.tree.macroF1 = calculateMacroF1(testY, testX.map((state) => tree.predict(state)));
+    results.mlp.accuracy = mlpMetrics.accuracy;
+    results.mlp.macroF1 = mlpMetrics.f1;
     return results;
   }
 

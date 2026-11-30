@@ -52,15 +52,22 @@ export function reactiveStep(map, position, target, random = Math.random) {
   const goal = normalizePoint(target);
   const dx = Math.sign(goal.x - from.x);
   const dz = Math.sign(goal.z - from.z);
+  const alternatives = neighbors(grid, from)
+    .filter((point) => !(point.x === from.x && point.z === from.z));
+
   const preferred = [];
   if (dx !== 0) preferred.push({ x: from.x + dx, z: from.z });
   if (dz !== 0) preferred.push({ x: from.x, z: from.z + dz });
-  const direct = preferred.find((point) => isFree(grid, point.x, point.z));
-  if (direct) return { action: direct.x !== from.x ? (direct.x > from.x ? 3 : 2) :
-    (direct.z > from.z ? 1 : 0), next: direct };
 
-  const alternatives = neighbors(grid, from)
-    .filter((point) => !(point.x === from.x && point.z === from.z));
+  const direct = preferred[0];
+  if (direct && isFree(grid, direct.x, direct.z)) {
+    return {
+      action: direct.x !== from.x ? (direct.x > from.x ? 3 : 2) :
+        (direct.z > from.z ? 1 : 0),
+      next: direct,
+    };
+  }
+
   if (alternatives.length === 0) return { action: null, next: { ...from } };
   const next = alternatives[Math.floor(random() * alternatives.length)];
   const action = next.z < from.z ? 0 : next.z > from.z ? 1 :
