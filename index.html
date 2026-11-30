@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#ffffff">
+    <meta name="description" content="AERO-RESCUE AI - plataforma de simulación y comparación de algoritmos de rescate.">
+    <title>AERO-RESCUE AI // Equipo 05</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./css/styles.css">
+    <link rel="stylesheet" href="./css/animations.css">
+  </head>
+  <body>
+    <a class="skip-link" href="#results">Ir a resultados</a>
+    <main>
+      <section class="command-shell" id="command">
+        <div id="scene-container" class="scene-container" aria-label="Simulación 3D del dron de rescate"></div>
+        <div class="scene-vignette"></div>
+
+        <header class="topbar">
+          <a class="brand" href="#command" aria-label="AERO-RESCUE AI inicio">
+            <span class="brand-mark" aria-hidden="true"></span>
+            <span>AERO-RESCUE AI <b>// Equipo 05</b></span>
+          </a>
+          <div class="topbar-actions">
+            <span class="model-status" id="model-status" role="status">
+              <span class="status-dot"></span>
+              <span id="model-status-text">Inicializando modelo</span>
+            </span>
+            <a class="nav-link" href="#results">Resultados</a>
+            <a class="nav-link" href="#architecture">Arquitectura</a>
+          </div>
+        </header>
+
+        <aside class="control-panel glass-panel" aria-label="Controles de simulación">
+          <div class="panel-heading">
+            <span>Control de misión</span>
+            <span class="live-tag">LIVE</span>
+          </div>
+
+          <label class="field-label" for="algorithm-select">Algoritmo seleccionado</label>
+          <div class="select-wrap">
+            <select id="algorithm-select">
+              <option value="reactive">Modo Base Reactivo</option>
+              <option value="bfs">BFS · Bloque 1</option>
+              <option value="astar">A* · Bloque 1</option>
+              <option value="knn">KNN · Bloque 2</option>
+              <option value="tree">Árbol de Decisión · Bloque 2</option>
+              <option value="mlp">MLP · Bloque 2</option>
+              <option value="kmeans">K-Means + A* · Bloque 2</option>
+            </select>
+          </div>
+
+          <div class="button-row">
+            <button class="primary-control" id="start-button" type="button">
+              <span class="play-icon" aria-hidden="true"></span> Iniciar
+            </button>
+            <button class="icon-control" id="pause-button" type="button" aria-label="Pausar simulación">
+              II
+            </button>
+            <button class="icon-control" id="new-map-button" type="button" aria-label="Generar nuevo mapa">
+              +
+            </button>
+          </div>
+
+          <div class="speed-control">
+            <div class="control-label">
+              <label for="speed-slider">Velocidad</label>
+              <output id="speed-output" for="speed-slider">1×</output>
+            </div>
+            <input id="speed-slider" type="range" min="1" max="8" value="2" step="1">
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="hyperparameter">
+            <div class="control-label">
+              <label for="knn-k">KNN · vecinos k</label>
+              <output id="knn-k-output" for="knn-k">3</output>
+            </div>
+            <input id="knn-k" type="range" min="1" max="15" value="3" step="1">
+            <span class="state-badge generalization" id="knn-state">Generalización</span>
+          </div>
+
+          <div class="hyperparameter">
+            <div class="control-label">
+              <label for="tree-depth">Árbol · Max Depth</label>
+              <output id="tree-depth-output" for="tree-depth">6</output>
+            </div>
+            <input id="tree-depth" type="range" min="1" max="10" value="6" step="1">
+            <span class="state-badge balanced" id="tree-state">Balanceado</span>
+          </div>
+
+          <div class="hyperparameter">
+            <div class="control-label">
+              <label for="cluster-k">K-Means · K</label>
+              <output id="cluster-k-output" for="cluster-k">3</output>
+            </div>
+            <input id="cluster-k" type="range" min="2" max="6" value="3" step="1">
+            <span class="state-badge cluster" id="cluster-state">Silhouette 0.00</span>
+          </div>
+
+          <button class="benchmark-button" id="benchmark-button" type="button">
+            <span>Ejecutar Benchmark · 30 Corridas</span>
+            <span aria-hidden="true">↗</span>
+          </button>
+          <div class="benchmark-progress" id="benchmark-progress" aria-live="polite">
+            <div class="progress-track"><span id="benchmark-progress-bar"></span></div>
+            <span id="benchmark-progress-text">Listo</span>
+          </div>
+        </aside>
+
+        <div class="hud glass-panel" aria-label="Estado en tiempo real">
+          <div class="hud-item">
+            <span class="hud-label">Víctimas</span>
+            <strong id="rescued-hud">0/4</strong>
+          </div>
+          <div class="hud-item battery-hud">
+            <div>
+              <span class="hud-label">Batería</span>
+              <strong id="battery-hud">100%</strong>
+            </div>
+            <div class="battery-track"><span id="battery-bar"></span></div>
+          </div>
+          <div class="hud-item">
+            <span class="hud-label" id="steps-label">Pasos</span>
+            <strong id="steps-hud">0</strong>
+          </div>
+          <div class="hud-item">
+            <span class="hud-label">Inferencia</span>
+            <strong><span id="time-hud">0</span> ms</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="results-section" id="results">
+        <div class="section-heading reveal">
+          <div>
+            <span class="eyebrow">Matriz comparativa · 30 semillas</span>
+            <h1>Rendimiento de técnicas</h1>
+          </div>
+          <span class="run-badge" id="run-badge">ESPERANDO EJECUCIÓN</span>
+        </div>
+        <div class="table-shell glass-panel reveal">
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Técnica</th>
+                  <th>Bloque</th>
+                  <th>Accuracy</th>
+                  <th>F1 Macro</th>
+                  <th>Silhouette</th>
+                  <th>Rescatados</th>
+                  <th>Batería</th>
+                  <th>Nodos / Pasos</th>
+                  <th>Tiempo</th>
+                </tr>
+              </thead>
+              <tbody id="results-tbody">
+                <tr><td colspan="9" class="empty-table">Ejecuta el benchmark para comparar técnicas.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="architecture-section" id="architecture">
+        <article class="problem-card reveal">
+          <span class="eyebrow">01 · El problema</span>
+          <h2>Rescatar más, gastando menos.</h2>
+          <p>Las zonas urbanas post-sismo presentan escombros, rutas inciertas y víctimas dispersas. Cada giro innecesario consume batería y reduce la ventana operativa del dron.</p>
+        </article>
+        <article class="pipeline-card reveal" id="pipeline">
+          <span class="eyebrow">02 · Pipeline de arquitectura</span>
+          <h2>Percepción a actuación</h2>
+          <div class="pipeline-flow" aria-label="Flujo Percepción, K-Means, Aprendizaje por Imitación, Actuación 3D">
+            <div class="pipeline-node"><span>01</span><strong>Percepción</strong><small>Estado local</small></div>
+            <div class="pipeline-arrow">→</div>
+            <div class="pipeline-node"><span>02</span><strong>K-Means</strong><small>Priorización</small></div>
+            <div class="pipeline-arrow">→</div>
+            <div class="pipeline-node"><span>03</span><strong>Imitación</strong><small>KNN / Árbol / MLP</small></div>
+            <div class="pipeline-arrow">→</div>
+            <div class="pipeline-node"><span>04</span><strong>Actuación</strong><small>Escena 3D</small></div>
+          </div>
+        </article>
+        <article class="metrics-card reveal">
+          <span class="eyebrow">03 · Guía de métricas</span>
+          <h2>Cómo leer el rendimiento</h2>
+          <div class="metric-grid">
+            <div><strong>F1 Macro</strong><p>Promedia el rendimiento de las cuatro clases de giro y movimiento, evitando que las rutas rectas oculten errores.</p></div>
+            <div><strong>Silhouette</strong><p>Mide cohesión y separación de los clústeres geográficos de víctimas sin comparar etiquetas externas.</p></div>
+          </div>
+        </article>
+      </section>
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+    <script type="module" src="./js/main.js?v=mlp2"></script>
+  </body>
+</html>
