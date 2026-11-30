@@ -28,6 +28,8 @@ const state = {
   training: [],
   testSet: [],
   inferTime: 0,
+  lastAction: null,
+  lastMoved: false,
 };
 
 const scene = new SceneManager(document.getElementById("scene-container"), {
@@ -131,7 +133,12 @@ function runOneStep() {
     ? performance.now() - started
     : 0;
   if (action === null || action === undefined) return false;
-  state.drone.act(action, state.map);
+  const previous = state.drone.getPosition();
+  state.lastAction = action;
+  const rescueResult = state.drone.act(action, state.map);
+  const current = state.drone.getPosition();
+  state.lastMoved = current.x !== previous.x || current.z !== previous.z;
+  state.lastRescued = rescueResult;
   scene.setDrone(state.drone);
   dashboard.updateHUD(readHud(nodes));
   return true;
@@ -278,3 +285,21 @@ async function initialize() {
 }
 
 initialize();
+
+window.__AERO_RESCUE__ = {
+  getState: () => ({
+    algorithm: state.algorithm,
+    mlpStatus: state.mlpStatus,
+    mlpReady: Boolean(state.mlp?.ready),
+    mlpError: state.mlp?.lastError?.message ?? null,
+    drone: state.drone ? {
+      x: state.drone.x,
+      z: state.drone.z,
+      battery: state.drone.battery,
+      rescued: state.drone.rescued,
+      steps: state.drone.steps,
+    } : null,
+    lastAction: state.lastAction,
+    lastMoved: state.lastMoved,
+  }),
+};

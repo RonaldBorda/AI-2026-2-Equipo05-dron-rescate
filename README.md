@@ -58,6 +58,15 @@ python3 -m http.server 4173
 
 Abrir `http://localhost:4173`. Los módulos, Three.js, OrbitControls y TensorFlow.js se cargan como ES Modules o scripts CDN; se necesita conexión a Internet para las librerías externas y las fuentes.
 
+## Prueba real del MLP
+
+```bash
+npx playwright install chromium
+npm run test:browser
+```
+
+La prueba abre Chromium, espera el entrenamiento, selecciona MLP, inicia la simulación y verifica que la posición cambie, la batería disminuya y no existan errores de consola.
+
 ## Declaración de uso de IA generativa
 
 Este proyecto utiliza asistencia de IA generativa para acelerar implementación, pruebas y documentación. Las decisiones técnicas, la revisión del código y la validación final deben ser comprobadas por el equipo antes de entregar el producto.

@@ -4,6 +4,10 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
+    "test:browser": "node scripts/browser-mlp-repro.cjs",
     "start": "python3 -m http.server 4173"
+  },
+  "devDependencies": {
+    "playwright": "^1.52.0"
   }
 }
