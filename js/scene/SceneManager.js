@@ -27,8 +27,8 @@ export class SceneManager {
     this.drone = null;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(options.background ?? 0x07111f);
-    this.scene.fog = new THREE.FogExp2(options.background ?? 0x07111f, 0.008);
+    this.scene.background = new THREE.Color(options.background ?? 0xf8fafc);
+    this.scene.fog = new THREE.FogExp2(options.background ?? 0xf8fafc, 0.006);
 
     this.camera = new THREE.PerspectiveCamera(
       45,
@@ -72,9 +72,9 @@ export class SceneManager {
   }
 
   addLighting() {
-    const ambient = new THREE.HemisphereLight(0x93c5fd, 0x0f172a, 1.5);
+    const ambient = new THREE.HemisphereLight(0xffffff, 0xc7a56a, 2.1);
     this.scene.add(ambient);
-    const directional = new THREE.DirectionalLight(0xffffff, 2);
+    const directional = new THREE.DirectionalLight(0xffffff, 2.4);
     directional.position.set(10, 28, 12);
     directional.castShadow = true;
     directional.shadow.mapSize.set(2048, 2048);
@@ -90,9 +90,9 @@ export class SceneManager {
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(size, size),
       new THREE.MeshStandardMaterial({
-        color: 0x102235,
-        metalness: 0.15,
-        roughness: 0.82,
+        color: 0xb98b5d,
+        metalness: 0.02,
+        roughness: 0.94,
       }),
     );
     floor.rotation.x = -Math.PI / 2;
@@ -100,7 +100,7 @@ export class SceneManager {
     floor.position.y = -0.02;
     this.scene.add(floor);
 
-    const grid = new THREE.GridHelper(size, this.mapSize, 0x38bdf8, 0x1e3a5f);
+    const grid = new THREE.GridHelper(size, this.mapSize, 0x8a6847, 0xd8c09a);
     grid.position.y = 0;
     grid.material.transparent = true;
     grid.material.opacity = 0.48;
@@ -138,25 +138,37 @@ export class SceneManager {
     if (obstacles.length && !this.obstacleMaterial) {
       this.obstacleTexture = this.createObstacleTexture();
       this.obstacleMaterial = new THREE.MeshStandardMaterial({
-        color: 0x64748b,
+        color: 0x7b6f64,
         map: this.obstacleTexture,
         bumpMap: this.obstacleTexture,
-        bumpScale: 0.08,
-        roughness: 0.72,
-        metalness: 0.18,
+        bumpScale: 0.14,
+        roughness: 0.88,
+        metalness: 0.04,
       });
     }
     for (const obstacle of obstacles) {
       const position = this.gridToWorld(obstacle.x, obstacle.z);
-      const block = new THREE.Mesh(
-        new THREE.BoxGeometry(0.82, 0.62 + (obstacle.x + obstacle.z) % 3 * 0.12, 0.82),
+      const rock = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(
+          0.58 + ((obstacle.x + obstacle.z) % 3) * 0.07,
+          1,
+        ),
         this.obstacleMaterial,
       );
-      block.position.set(position.x, block.geometry.parameters.height / 2, position.z);
-      block.rotation.y = (obstacle.x * 0.13 + obstacle.z * 0.09);
-      block.castShadow = true;
-      block.receiveShadow = true;
-      this.mapGroup.add(block);
+      rock.scale.set(
+        1.0 + ((obstacle.x * 7 + obstacle.z) % 5) * 0.05,
+        0.72 + ((obstacle.z * 5 + obstacle.x) % 4) * 0.12,
+        0.88 + ((obstacle.x * 3 + obstacle.z) % 4) * 0.05,
+      );
+      rock.position.set(position.x, 0.5 * rock.scale.y, position.z);
+      rock.rotation.set(
+        obstacle.x * 0.11,
+        obstacle.x * 0.13 + obstacle.z * 0.09,
+        obstacle.z * 0.08,
+      );
+      rock.castShadow = true;
+      rock.receiveShadow = true;
+      this.mapGroup.add(rock);
     }
 
     for (const victim of map.victims ?? []) {
@@ -190,7 +202,7 @@ export class SceneManager {
     canvas.height = 128;
     const context = canvas.getContext("2d");
     if (!context) return null;
-    context.fillStyle = "#64748b";
+    context.fillStyle = "#786b61";
     context.fillRect(0, 0, canvas.width, canvas.height);
     let state = 0x2f6b7a;
     for (let index = 0; index < 900; index += 1) {
@@ -198,8 +210,8 @@ export class SceneManager {
       const x = state % canvas.width;
       state = (state * 1103515245 + 12345) >>> 0;
       const y = state % canvas.height;
-      const shade = 70 + (state % 70);
-      context.fillStyle = `rgb(${shade}, ${shade + 8}, ${shade + 14})`;
+      const shade = 82 + (state % 70);
+      context.fillStyle = `rgb(${shade + 16}, ${shade + 8}, ${shade})`;
       context.fillRect(x, y, 2 + (index % 3), 2 + (index % 2));
     }
     context.strokeStyle = "rgba(15,23,42,0.32)";

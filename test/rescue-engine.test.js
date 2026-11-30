@@ -184,6 +184,20 @@ test("drone auto-orients to grid movement and scene disposes replaced GPU resour
   assert.match(sceneSource, /preservedMaterials/);
 });
 
+test("interface uses a light palette, earth terrain and rocky obstacles", async () => {
+  const [styles, sceneSource] = await Promise.all([
+    readFile(new URL("../css/styles.css", import.meta.url), "utf8"),
+    readFile(new URL("../js/scene/SceneManager.js", import.meta.url), "utf8"),
+  ]);
+  assert.match(styles, /color-scheme:\s*light/);
+  assert.match(styles, /--bg:\s*#ffffff/);
+  assert.match(styles, /--text:\s*#172033/);
+  assert.match(sceneSource, /0xf8fafc/);
+  assert.match(sceneSource, /0xb98b5d/);
+  assert.match(sceneSource, /DodecahedronGeometry/);
+  assert.doesNotMatch(sceneSource, /BoxGeometry\(0\.82/);
+});
+
 test("MLP trains with float32 labels and produces a valid movement action", async () => {
   let labelDtype = null;
   const tensor = () => ({
