@@ -1,0 +1,177 @@
+import { MapGenerator } from "../core/MapGenerator.js";
+import { astar, bfs, reactiveStep } from "../core/Pathfinding.js";
+import { DroneAgent } from "../core/DroneAgent.js";
+import { generateDataset, calculateAccuracy, calculateMacroF1 } from "./DatasetBuilder.js";
+import KNN from "./KNN.js";
+import DecisionTree from "./DecisionTree.js";
+import MLPModel from "./MLPModel.js";
+import KMeans from "./KMeans.js";
+
+function mean(values) {
+  return values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
+export function standardDeviation(values) {
+  if (!values.length) return 0;
+  const average = mean(values);
+  return Math.sqrt(values.reduce((sum, value) => sum + (value - average) ** 2, 0) /
+    values.length);
+}
+
+export function formatMetric(values) {
+  return `${mean(values).toFixed(2)} ± ${standardDeviation(values).toFixed(2)}`;
+}
+
+function distance(a, b) {
+  return Math.abs(a.x - b.x) + Math.abs(a.z - b.z);
+}
+
+function runNavigation(map, mode, model = null) {
+  const drone = new DroneAgent({ x: map.base.x, z: map.base.z });
+  const victims = map.victims.map((victim) => ({ ...victim }));
+  let nodes = 0;
+  const started = typeof performance !== "undefined" ? performance.now() : 0;
+
+  for (let turn = 0; turn < 1000 && drone.battery > 0 && victims.some((item) => !item.rescued); turn += 1) {
+    const target = victims
+      .filter((victim) => !victim.rescued)
+      .sort((a, b) => distance(drone, a) - distance(drone, b))[0];
+    if (!target) break;
+    if (drone.x === target.x && drone.z === target.z) {
+      target.rescued = true;
+      drone.rescued += 1;
+      continue;
+    }
+
+    let action;
+    if (mode === "reactive") {
+      action = reactiveStep(map, drone, target).action;
+    } else if (mode === "bfs") {
+      const result = bfs(map, drone, target);
+      nodes += result.nodesExpanded;
+      action = result.route.length > 1
+        ? (result.route[1].z < drone.z ? 0 : result.route[1].z > drone.z ? 1 :
+           result.route[1].x < drone.x ? 2 : 3)
+        : null;
+    } else if (mode === "astar" || mode === "kmeans") {
+      const result = astar(map, drone, target);
+      nodes += result.nodesExpanded;
+      action = result.route.length > 1
+        ? (result.route[1].z < drone.z ? 0 : result.route[1].z > drone.z ? 1 :
+           result.route[1].x < drone.x ? 2 : 3)
+        : null;
+    } else if (model) {
+      const state = drone.perceive(map, target);
+      action = model.predict(state);
+    }
+    if (action === null || action === undefined) break;
+    drone.act(action, { ...map, victims });
+  }
+
+  const elapsed = typeof performance !== "undefined" ? performance.now() - started : 0;
+  return {
+    rescued: drone.rescued,
+    battery: drone.battery,
+    nodes: nodes || drone.steps,
+    time: elapsed,
+  };
+}
+
+export class Benchmark {
+  constructor(options = {}) {
+    this.runs = options.runs ?? 30;
+  }
+
+  /** Ejecuta las siete variantes en corridas estocásticas controladas. */
+  async run(options = {}) {
+    const runs = options.runs ?? this.runs;
+    const providedDataset = options.dataset;
+    const dataset = Array.isArray(providedDataset) && providedDataset.length > 0
+      ? providedDataset
+      : generateDataset(30);
+    const training = options.training ?? dataset;
+    const X = training.map((sample) => sample.state ?? sample.stateVector);
+    const y = training.map((sample) => sample.action ?? sample.label);
+
+    const knn = new KNN(options.k ?? 3);
+    knn.fit(X, y);
+    const tree = new DecisionTree(options.maxDepth ?? 6);
+    tree.fit(X, y);
+
+    let mlp = options.mlp ?? null;
+    let mlpMetrics = null;
+    if (!mlp && typeof window !== "undefined" && window.tf) {
+      mlp = new MLPModel();
+      await mlp.train(X, y, options.epochs ?? 10);
+    }
+
+    if (options.testSet) {
+      const testX = options.testSet.map((sample) => sample.state ?? sample.stateVector);
+      const testY = options.testSet.map((sample) => sample.action ?? sample.label);
+      mlpMetrics = mlp
+        ? { accuracy: calculateAccuracy(testY, testX.map((state) => mlp.predict(state))),
+            f1: calculateMacroF1(testY, testX.map((state) => mlp.predict(state))) }
+        : null;
+    }
+
+    const modes = ["reactive", "bfs", "astar", "knn", "tree", "mlp", "kmeans"];
+    const results = {};
+    for (const mode of modes) {
+      const rescued = [];
+      const battery = [];
+      const nodes = [];
+      const time = [];
+      const silhouettes = [];
+      for (let run = 0; run < runs; run += 1) {
+        const map = MapGenerator.generate(run + 1);
+        let model = null;
+        if (mode === "knn") model = knn;
+        if (mode === "tree") model = tree;
+        if (mode === "mlp") model = mlp;
+        if (mode === "kmeans") {
+          const kMeans = new KMeans(Math.min(4, Math.max(2, map.victims.length)));
+          kMeans.fit(map.victims, run + 1);
+          silhouettes.push(kMeans.calculateSilhouette(map.victims));
+        }
+        const result = runNavigation(map, mode === "kmeans" ? "kmeans" : mode, model);
+        rescued.push(result.rescued);
+        battery.push(result.battery);
+        nodes.push(result.nodes);
+        time.push(result.time);
+      }
+      results[mode] = {
+        victimsRescued: formatMetric(rescued),
+        batteryRemaining: formatMetric(battery),
+        nodesExpandedOrSteps: formatMetric(nodes),
+        timeMs: formatMetric(time),
+      };
+      if (mode === "kmeans" && silhouettes.length > 0) {
+        results[mode].silhouette = formatMetric(silhouettes);
+      }
+    }
+
+    if (options.testSet) {
+      const testX = options.testSet.map((sample) => sample.state ?? sample.stateVector);
+      const testY = options.testSet.map((sample) => sample.action ?? sample.label);
+      results.knn.accuracy = calculateAccuracy(testY, testX.map((state) => knn.predict(state)));
+      results.knn.macroF1 = calculateMacroF1(testY, testX.map((state) => knn.predict(state)));
+      results.tree.accuracy = calculateAccuracy(testY, testX.map((state) => tree.predict(state)));
+      results.tree.macroF1 = calculateMacroF1(testY, testX.map((state) => tree.predict(state)));
+      if (mlpMetrics) {
+        results.mlp.accuracy = mlpMetrics.accuracy;
+        results.mlp.macroF1 = mlpMetrics.f1;
+      }
+    }
+    return results;
+  }
+
+  async benchmark(options) {
+    return this.run(options);
+  }
+}
+
+export async function runBenchmark(options = {}) {
+  return new Benchmark(options).run(options);
+}
+
+export default Benchmark;
