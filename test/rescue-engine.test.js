@@ -182,3 +182,32 @@ test("drone auto-orients to grid movement and scene disposes replaced GPU resour
   assert.match(sceneSource, /disposeObjectResources/);
   assert.match(sceneSource, /preservedMaterials/);
 });
+
+test("web shell exposes command, results, 3D imports and required controls", async () => {
+  const [html, styles, animations, dashboard, table, main] = await Promise.all([
+    readFile(new URL("../index.html", import.meta.url), "utf8"),
+    readFile(new URL("../css/styles.css", import.meta.url), "utf8"),
+    readFile(new URL("../css/animations.css", import.meta.url), "utf8"),
+    readFile(new URL("../js/ui/DashboardUI.js", import.meta.url), "utf8"),
+    readFile(new URL("../js/ui/ResultsTable.js", import.meta.url), "utf8"),
+    readFile(new URL("../js/main.js", import.meta.url), "utf8"),
+  ]);
+  assert.match(html, /tfjs@4/);
+  assert.match(html, /js\/main\.js/);
+  assert.match(html, /algorithm-select/);
+  assert.match(html, /benchmark-button/);
+  assert.match(html, /knn-k/);
+  assert.match(html, /tree-depth/);
+  assert.match(html, /cluster-k/);
+  assert.match(html, /results-tbody/);
+  assert.doesNotMatch(html, /MAE/i);
+  assert.match(styles, /backdrop-filter/);
+  assert.match(animations, /fadeInUp|reveal/);
+  assert.match(dashboard, /setK/);
+  assert.match(dashboard, /setMaxDepth/);
+  assert.match(dashboard, /updateKMeans/);
+  assert.match(table, /accuracy|macroF1/i);
+  assert.match(main, /generateDataset/);
+  assert.match(main, /trainTestSplit/);
+  assert.match(main, /runs:\s*30/);
+});

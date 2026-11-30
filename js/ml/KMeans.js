@@ -25,7 +25,12 @@ export class KMeans {
 
   fit(points, seed = 42) {
     if (!points.length) throw new RangeError("Se requiere al menos una víctima");
-    if (points.length < this.k) throw new RangeError("Debe haber al menos K víctimas");
+    if (points.length < this.k) {
+      this.effectiveK = points.length;
+    } else {
+      this.effectiveK = this.k;
+    }
+    if (this.effectiveK < 2) this.effectiveK = 1;
     let state = seed >>> 0;
     const random = () => {
       state = (state + 0x6d2b79f5) >>> 0;
@@ -36,14 +41,14 @@ export class KMeans {
     };
     const coordinates = points.map((point) => [point.x ?? point[0], point.z ?? point[1]]);
     const chosen = [];
-    while (chosen.length < this.k) {
+    while (chosen.length < this.effectiveK) {
       const index = Math.floor(random() * coordinates.length);
       if (!chosen.includes(index)) chosen.push(index);
     }
     this.centroids = chosen.map((index) => [...coordinates[index]]);
 
     for (let iteration = 0; iteration < 100; iteration += 1) {
-      const clusters = Array.from({ length: this.k }, () => []);
+      const clusters = Array.from({ length: this.effectiveK }, () => []);
       for (const point of coordinates) {
         let nearest = 0;
         let nearestDistance = Infinity;
@@ -73,7 +78,8 @@ export class KMeans {
     const coordinates = Array.isArray(point) ? point : [point.x, point.z];
     let nearest = 0;
     let nearestDistance = Infinity;
-    for (let index = 0; index < this.centroids.length; index += 1) {
+    const clusterCount = this.effectiveK ?? this.centroids.length;
+    for (let index = 0; index < clusterCount; index += 1) {
       const distance = this.distance(coordinates, this.centroids[index]);
       if (distance < nearestDistance) {
         nearestDistance = distance;
@@ -85,7 +91,8 @@ export class KMeans {
 
   /** Prioriza primero los clústeres densos y después los cercanos al dron. */
   priority(origin = { x: 0, z: 0 }) {
-    const clusters = Array.from({ length: this.k }, () => []);
+    const clusterCount = this.effectiveK ?? this.k;
+    const clusters = Array.from({ length: clusterCount }, () => []);
     for (let index = 0; index < this.labels?.length; index += 1) {
       clusters[this.labels[index]].push(index);
     }
@@ -101,7 +108,8 @@ export class KMeans {
 
   calculateSilhouette(points) {
     const coordinates = points.map((point) => [point.x ?? point[0], point.z ?? point[1]]);
-    if (coordinates.length < 2 || this.k < 2 || this.k >= coordinates.length) return 0;
+    const clusterCount = this.effectiveK ?? this.k;
+    if (coordinates.length < 2 || clusterCount < 2 || clusterCount >= coordinates.length) return 0;
     const labels = coordinates.map((point) => this.predict(point));
     const silhouettes = coordinates.map((point, index) => {
       const own = labels[index];
@@ -111,7 +119,7 @@ export class KMeans {
       const a = ownPoints.reduce((sum, other) => sum + this.distance(point, other), 0) /
         ownPoints.length;
       let b = Infinity;
-      for (let cluster = 0; cluster < this.k; cluster += 1) {
+      for (let cluster = 0; cluster < clusterCount; cluster += 1) {
         if (cluster === own) continue;
         const others = coordinates.filter((_, otherIndex) =>
           otherIndex !== index && labels[otherIndex] === cluster);

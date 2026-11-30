@@ -106,6 +106,10 @@ export class Benchmark {
   /** Ejecuta las siete variantes en corridas estocásticas controladas. */
   async run(options = {}) {
     const runs = options.runs ?? this.runs;
+    const onProgress = typeof options.onProgress === "function"
+      ? options.onProgress
+      : () => {};
+    onProgress(0, "Preparando dataset");
     const providedDataset = options.dataset;
     const dataset = Array.isArray(providedDataset) && providedDataset.length > 0
       ? providedDataset
@@ -153,6 +157,7 @@ export class Benchmark {
 
     const modes = ["reactive", "bfs", "astar", "knn", "tree", "mlp", "kmeans"];
     const results = {};
+    let completedRuns = 0;
     for (const mode of modes) {
       const rescued = [];
       const battery = [];
@@ -176,6 +181,11 @@ export class Benchmark {
         battery.push(result.battery);
         nodes.push(result.nodes);
         time.push(result.time);
+        completedRuns += 1;
+        onProgress(
+          Math.round((completedRuns / (runs * modes.length)) * 100),
+          `Evaluando ${mode} · corrida ${run + 1}/${runs}`,
+        );
       }
       results[mode] = {
         victimsRescued: formatMetric(rescued),
@@ -194,6 +204,7 @@ export class Benchmark {
     results.tree.macroF1 = calculateMacroF1(testY, testX.map((state) => tree.predict(state)));
     results.mlp.accuracy = mlpMetrics.accuracy;
     results.mlp.macroF1 = mlpMetrics.f1;
+    onProgress(100, "Benchmark completado");
     return results;
   }
 

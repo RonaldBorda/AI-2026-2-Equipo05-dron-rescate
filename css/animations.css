@@ -1,0 +1,55 @@
+.status-dot { animation: statusPulse 2s ease-in-out infinite; }
+.brand-mark { animation: markRotate 14s linear infinite; }
+.benchmark-button:not(:disabled) { position: relative; overflow: hidden; }
+.benchmark-button:not(:disabled)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-120%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.48), transparent);
+  animation: benchmarkShine 3.4s ease-in-out infinite;
+}
+.reveal { opacity: 0; transform: translateY(24px); transition: opacity 700ms ease, transform 700ms ease; }
+.reveal.visible { opacity: 1; transform: translateY(0); }
+.metric-grid div, .pipeline-node {
+  animation: fadeInUp 650ms both;
+}
+.metric-grid div:nth-child(2) { animation-delay: 120ms; }
+.pipeline-node:nth-of-type(1) { animation-delay: 80ms; }
+.pipeline-node:nth-of-type(3) { animation-delay: 180ms; }
+.pipeline-node:nth-of-type(5) { animation-delay: 280ms; }
+.pipeline-node:nth-of-type(7) { animation-delay: 380ms; }
+.hud strong { animation: numberEnter 300ms ease; }
+.control-panel input[type="range"]::-webkit-slider-thumb {
+  transition: transform 140ms ease;
+}
+.control-panel input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.25); }
+
+@keyframes statusPulse {
+  0%, 100% { opacity: 0.55; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1); }
+}
+@keyframes markRotate {
+  to { transform: rotate(360deg); }
+}
+@keyframes benchmarkShine {
+  0%, 55% { transform: translateX(-120%); }
+  78%, 100% { transform: translateX(120%); }
+}
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes numberEnter {
+  from { opacity: 0.25; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
